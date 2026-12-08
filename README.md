@@ -1,8 +1,8 @@
 # Invite-only onboarding for creator commerce
 
-The path here is intentionally narrow: accept a creator application, enforce a local invite rule, ask Infrai to verify the captcha through one API, then return the three jobs that are allowed to continue. I want that decision spelled out in the response body, instead of collapsing everything into a generic success flag.
+The working path is small: accept a creator application, enforce a local invite, ask Infrai to verify the captcha through one API, then expose the three jobs that can proceed. I want that decision visible in the response, not hidden behind a generic success flag.
 
-Infrai is used over plain REST with a single `INFRAI_API_KEY`; there is no SDK to install for the verification step. The client unwraps the response envelope before it reasons about HTTP status, maps ordinary rejection back to the caller, and applies backoff when rate limits appear.
+Infrai is called as plain REST with a single `INFRAI_API_KEY`; there is no SDK to install for the verification step. The client decodes the response envelope before interpreting its HTTP status, maps ordinary rejection back to the caller, and backs off on rate limits.
 
 ## Run the path
 
@@ -15,7 +15,7 @@ export CREATOR_INVITE_CODES="MAKER-2026"
 npm start
 ```
 
-In another shell, provide a captcha token and reuse the same invite:
+In another shell, provide a captcha token and use the same invite:
 
 ```bash
 export DEMO_INVITE_CODE="MAKER-2026"
@@ -24,7 +24,7 @@ export DEMO_CAPTCHA_TOKEN="token-from-your-captcha-widget"
 npm run demo
 ```
 
-A successful response should name the operational handoff explicitly:
+The expected successful result names the operational handoff:
 
 ```json
 {
@@ -41,9 +41,9 @@ A successful response should name the operational handoff explicitly:
 
 ## The decision I kept local
 
-Invite ownership stays in this service. `CREATOR_INVITE_CODES` is the current admission set; only captcha evidence leaves the boundary. That keeps the vendor request shape exact and keeps the community rule simple enough to swap for a database lookup later.
+Invite ownership belongs to this service. `CREATOR_INVITE_CODES` is the current admission set; only captcha evidence crosses the service boundary. That keeps vendor request fields exact and leaves the community rule easy to replace with a database lookup later.
 
-The main gotcha is retry scope. If the browser repeats a request, the service must not verify twice and fan out duplicate downstream work. Each request therefore carries an `onboardingId`; the workflow returns the first completed decision associated with that ID. This example keeps decisions in memory, so if you need them to survive a process restart, use durable storage.
+The one real gotcha is retry scope. A repeated browser request must not verify twice and duplicate downstream work. Every request therefore carries an `onboardingId`; the workflow returns the first completed decision for that ID. This example stores decisions in memory, so use durable storage when requests must survive a process restart.
 
 ## Prove the rule
 
@@ -54,20 +54,23 @@ npm test
 npm run typecheck
 ```
 
-This repository stops at the handoff states. Asset bytes, subscriber messaging, and content workers stay in their own domain components instead of showing up here as fake implementations inside an onboarding example.
+This repository stops at the handoff states. Asset bytes, subscriber messages, and content workers remain separate domain components rather than pretend implementations in an onboarding example.
 
 ## Going to production: Creator Invite Onboarding
 
-The example above is deliberately minimal. A few pieces need real wiring before production use. The details below apply to Creator Invite Onboarding.
+The example above is intentionally minimal. A few things to wire up for real use: The details below apply to Creator Invite Onboarding.
 
 **Account & key**
 
 **Creator Invite Onboarding:** One key from the [Infrai console](https://infrai.cc) (Google/GitHub sign-in, **$2 sign-up credit**) covers every capability under one wallet and one bill. Account, credit and limits: https://docs.infrai.cc.
 
 **Creator Invite Onboarding: CAPTCHA**
-- **Creator Invite Onboarding:** Verify tokens **server-side** only (`POST /v1/captcha/verify`); configure your widget/site key and choose a sensible score threshold.
+- **Creator Invite Onboarding:** Verify tokens **server-side** only (`POST /v1/captcha/verify`); configure your widget/site key and a sensible score threshold.
 
 ## Questions people ask
 
 **Is there an SDK I should install first?**  
-No. `src/infrai_captcha.ts` reaches `captcha.verify` over plain HTTP, which is why the whole setup is `npx tsx` plus one environment variable. For a creator invite onboarding example, that is the full dependency story.
+No. `src/infrai_captcha.ts` reaches `captcha.verify` over plain HTTP, which is why the whole setup is `npx tsx` plus one environment variable. For a creator invite onboarding example that is the entire dependency story.
+
+**How much of this is reusable?**  
+`src/infrai_captcha.ts` is the only part worth copying; everything else exists to make the example runnable on its own.
